@@ -11,7 +11,7 @@ import { draggable, dropTargetForElements } from "@atlaskit/pragmatic-drag-and-d
 import { observer } from "mobx-react";
 import { useParams } from "next/navigation";
 // plane helpers
-import { MoreHorizontalOutline } from "@makeplane/propel/icons";
+import { LockedOutline, MoreHorizontalOutline } from "@makeplane/propel/icons";
 import { useOutsideClickDetector } from "@plane/hooks";
 // types
 import { setToast } from "@plane/blocks/toast";
@@ -33,6 +33,7 @@ import { useProject } from "@/hooks/store/use-project";
 import useIssuePeekOverviewRedirection from "@/hooks/use-issue-peek-overview-redirection";
 import { usePlatformOS } from "@/hooks/use-platform-os";
 // local components
+import { useBlockedWorkItems } from "../blocked";
 import type { TRenderQuickActions } from "../list/list-view-types";
 import { IssueProperties } from "../properties/all-properties";
 
@@ -71,6 +72,7 @@ const KanbanIssueDetailsBlock = observer(function KanbanIssueDetailsBlock(props:
   const [isMenuActive, setIsMenuActive] = useState(false);
   // hooks
   const { isMobile } = usePlatformOS();
+  const isBlocked = useBlockedWorkItems().has(issue.id);
 
   const customActionButton = (
     // The quick-action menu grafts its trigger behaviour (and accessible name) onto this element via
@@ -97,7 +99,7 @@ const KanbanIssueDetailsBlock = observer(function KanbanIssueDetailsBlock(props:
 
   return (
     <>
-      <div className="relative">
+      <div className="relative flex items-center gap-1.5">
         {issue.project_id && (
           <IssueIdentifier
             issueId={issue.id}
@@ -106,6 +108,13 @@ const KanbanIssueDetailsBlock = observer(function KanbanIssueDetailsBlock(props:
             variant="tertiary"
             displayProperties={displayProperties}
           />
+        )}
+        {isBlocked && (
+          <Tooltip label="Blocked by an open work item" disabled={isMobile}>
+            <span className="flex items-center text-tertiary" aria-label="Blocked">
+              <LockedOutline className="size-3.5" />
+            </span>
+          </Tooltip>
         )}
         {/* oxlint-disable-next-line jsx_a11y/click-events-have-key-events oxlint-disable-next-line jsx_a11y/no-static-element-interactions */}
         <div

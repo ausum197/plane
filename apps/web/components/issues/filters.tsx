@@ -6,7 +6,7 @@
 
 import { useCallback, useState } from "react";
 import { observer } from "mobx-react";
-import { AnalyticsOutline, PreferencesOutline } from "@makeplane/propel/icons";
+import { AnalyticsOutline, LockedOutline, PreferencesOutline } from "@makeplane/propel/icons";
 // plane imports
 import { EIssueFilterType, ISSUE_STORE_TO_FILTERS_MAP } from "@plane/constants";
 import { useTranslation } from "@plane/i18n";
@@ -15,6 +15,7 @@ import { Icon } from "@makeplane/propel/components/icon";
 import { IconButton } from "@makeplane/propel/components/icon-button";
 import type { IIssueDisplayFilterOptions, IIssueDisplayProperties } from "@plane/types";
 import { EIssueLayoutTypes, EIssuesStoreType } from "@plane/types";
+import { cn } from "@plane/utils";
 // hooks
 import { useIssues } from "@/hooks/store/use-issues";
 // plane web imports
@@ -22,6 +23,7 @@ import type { TProject } from "@plane/types";
 // local imports
 import { WorkItemsModal } from "../analytics/work-items/modal";
 import { WorkItemFiltersToggle } from "../work-item-filters/filters-toggle";
+import { getHideBlocked, setHideBlocked } from "./issue-layouts/blocked";
 import {
   DisplayFiltersSelection,
   FiltersDropdown,
@@ -63,6 +65,7 @@ export const HeaderFilters = observer(function HeaderFilters(props: Props) {
   } = useIssues(storeType);
   // derived values
   const activeLayout = issueFilters?.displayFilters?.layout;
+  const hideBlocked = getHideBlocked();
   const layoutDisplayFiltersOptions = ISSUE_STORE_TO_FILTERS_MAP[storeType]?.layoutOptions[activeLayout];
 
   const handleLayoutChange = useCallback(
@@ -111,6 +114,23 @@ export const HeaderFilters = observer(function HeaderFilters(props: Props) {
           activeLayout={activeLayout}
         />
       </div>
+      {activeLayout === EIssueLayoutTypes.KANBAN && (
+        <button
+          type="button"
+          aria-pressed={hideBlocked}
+          title="Hide the work items that an open work item blocks"
+          onClick={() => setHideBlocked(!hideBlocked)}
+          className={cn(
+            "flex h-7 cursor-pointer items-center gap-1.5 rounded-md border px-2 text-body-xs-medium whitespace-nowrap transition-[background-color,border-color,color,transform] duration-150 ease-out active:scale-[0.97] motion-reduce:active:scale-100",
+            hideBlocked
+              ? "border-accent-strong bg-accent-subtle text-accent-primary"
+              : "border-subtle-1 text-secondary hover:bg-layer-1-hover hover:text-primary"
+          )}
+        >
+          <LockedOutline className="size-3.5" />
+          Hide blocked
+        </button>
+      )}
       <WorkItemFiltersToggle entityType={storeType} entityId={projectId} />
       <FiltersDropdown
         miniIcon={<PreferencesOutline className="size-3.5" />}

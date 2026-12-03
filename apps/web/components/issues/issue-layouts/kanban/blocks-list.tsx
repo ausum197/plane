@@ -9,6 +9,7 @@ import { observer } from "mobx-react";
 // plane imports
 import type { TIssue, IIssueDisplayProperties, IIssueMap } from "@plane/types";
 // local imports
+import { getHideBlocked, useBlockedWorkItems } from "../blocked";
 import type { TRenderQuickActions } from "../list/list-view-types";
 import { KanbanIssueBlock } from "./block";
 
@@ -43,11 +44,16 @@ export const KanbanIssueBlocksList = observer(function KanbanIssueBlocksList(pro
     isEpic = false,
   } = props;
 
+  // blocked work items are not shown when "Hide blocked" is on
+  const blockedIds = useBlockedWorkItems();
+  const visibleIssueIds =
+    getHideBlocked() && issueIds ? issueIds.filter((issueId) => !blockedIds.has(issueId)) : issueIds;
+
   return (
     <>
-      {issueIds && issueIds.length > 0 ? (
+      {visibleIssueIds && visibleIssueIds.length > 0 ? (
         <>
-          {issueIds.map((issueId, index) => {
+          {visibleIssueIds.map((issueId, index) => {
             if (!issueId) return null;
 
             let draggableId = issueId;
