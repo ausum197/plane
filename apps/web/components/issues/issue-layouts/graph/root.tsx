@@ -26,6 +26,9 @@ const SHOW_CLOSED_STORAGE_KEY = "plane.graph.show_closed";
 // state groups of work items that are closed: not shown in the graph by default
 const CLOSED_STATE_GROUPS = new Set(["completed", "cancelled"]);
 
+// time between two background refreshes of the graph, while the tab is visible
+const SYNC_INTERVAL_MS = 5000;
+
 const getStoredShowClosed = (): boolean => {
   try {
     return localStorage.getItem(SHOW_CLOSED_STORAGE_KEY) === "true";
@@ -40,8 +43,9 @@ const getStoredShowClosed = (): boolean => {
  */
 export const GraphLayout = observer(function GraphLayout() {
   // router
-  const { workspaceSlug: routerWorkspaceSlug } = useParams();
+  const { workspaceSlug: routerWorkspaceSlug, projectId: routerProjectId } = useParams();
   const workspaceSlug = routerWorkspaceSlug?.toString();
+  const projectId = routerProjectId?.toString();
   // store hooks
   const { issues } = useIssues(EIssuesStoreType.PROJECT);
   const { fetchIssues, fetchNextIssues } = useIssuesActions(EIssuesStoreType.PROJECT);
@@ -74,6 +78,22 @@ export const GraphLayout = observer(function GraphLayout() {
   useEffect(() => {
     if (nextPageResults && !loader) fetchNextIssues();
   }, [nextPageResults, loader, fetchNextIssues]);
+
+  // changes made outside this tab (the API, another user) show without a reload
+  useEffect(() => {
+    if (!workspaceSlug || !projectId) return;
+    const sync = () => {
+      if (document.visibilityState === "visible") issues.syncIssues(workspaceSlug, projectId);
+    };
+    const interval = setInterval(sync, SYNC_INTERVAL_MS);
+    document.addEventListener("visibilitychange", sync);
+    window.addEventListener("focus", sync);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", sync);
+      window.removeEventListener("focus", sync);
+    };
+  }, [issues, workspaceSlug, projectId]);
 
   const allIssueIds = (issues.groupedIssueIds?.[ALL_ISSUES] as string[] | undefined) ?? [];
   const isClosed = (issueId: string) => {

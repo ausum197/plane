@@ -31,6 +31,7 @@ export interface IProjectIssues extends IBaseIssuesStore {
     loadType: TLoader,
     option: IssuePaginationOptions
   ) => Promise<TIssuesResponse | undefined>;
+  syncIssues: (workspaceSlug: string, projectId: string) => Promise<void>;
   fetchIssuesWithExistingPagination: (
     workspaceSlug: string,
     projectId: string,
@@ -62,6 +63,8 @@ export class ProjectIssues extends BaseIssuesStore implements IProjectIssues {
 
   // filter store
   issueFilterStore: IProjectIssuesFilter;
+  // true while a background refresh runs
+  isSyncing = false;
 
   constructor(_rootStore: IIssueRootStore, issueFilterStore: IProjectIssuesFilter) {
     super(_rootStore, issueFilterStore);
@@ -69,6 +72,7 @@ export class ProjectIssues extends BaseIssuesStore implements IProjectIssues {
       fetchIssues: action,
       fetchNextIssues: action,
       fetchIssuesWithExistingPagination: action,
+      syncIssues: action,
 
       quickAddIssue: action,
     });
@@ -83,7 +87,7 @@ export class ProjectIssues extends BaseIssuesStore implements IProjectIssues {
    * @param projectId
    */
   fetchParentStats = async (workspaceSlug: string, projectId?: string) => {
-    projectId && this.rootIssueStore.rootStore.projectRoot.project.fetchProjectDetails(workspaceSlug, projectId);
+    if (projectId) this.rootIssueStore.rootStore.projectRoot.project.fetchProjectDetails(workspaceSlug, projectId);
   };
 
   /** */
@@ -182,6 +186,52 @@ export class ProjectIssues extends BaseIssuesStore implements IProjectIssues {
   ) => {
     if (!this.paginationOptions) return;
     return await this.fetchIssues(workspaceSlug, projectId, loadType, this.paginationOptions, true);
+  };
+
+  /**
+   * Reads all pages again in the background and replaces the list in one step.
+   * There is no loader and the list is not cleared, so the layout does not flicker.
+   * Only for a list that is not grouped (the Graph layout): the next cursor is that of the full list.
+   * @param workspaceSlug
+   * @param projectId
+   */
+  syncIssues = async (workspaceSlug: string, projectId: string) => {
+    const options = this.paginationOptions;
+    if (!options || this.isSyncing || this.getIssueLoader()) return;
+    this.isSyncing = true;
+    try {
+      const responses: TIssuesResponse[] = [];
+      let cursor: string | undefined = undefined;
+      // 50 pages is a safety limit, not an expected size
+      for (let page = 0; page < 50; page++) {
+        const params = this.issueFilterStore?.getFilterParams(options, projectId, cursor, undefined, undefined);
+        // each page needs the cursor of the page before it
+        // oxlint-disable-next-line eslint/no-await-in-loop
+        const response: TIssuesResponse = await this.issueService.getIssues(workspaceSlug, projectId, params);
+        responses.push(response);
+        if (!response.next_page_results) break;
+        cursor = response.next_cursor;
+      }
+      // a fetch with a loader started in the meantime (new filters, a new layout): its result is newer
+      if (this.paginationOptions !== options || this.getIssueLoader()) return;
+
+      runInAction(() => {
+        this.groupedIssueIds = undefined;
+        this.issuePaginationData = {};
+        this.groupedIssueCount = {};
+        for (const response of responses) {
+          const { issueList, groupedIssues, groupedIssueCount } = this.processIssueResponse(response);
+          this.rootIssueStore.issues.addIssue(issueList);
+          this.updateGroupedIssueIds(groupedIssues, groupedIssueCount);
+          this.rootIssueStore.issueDetail.relation.extractRelationsFromIssues(issueList);
+          this.storePreviousPaginationValues(response);
+        }
+      });
+    } catch {
+      // a background refresh that fails is not an error for the user: the next one tries again
+    } finally {
+      this.isSyncing = false;
+    }
   };
 
   /**
