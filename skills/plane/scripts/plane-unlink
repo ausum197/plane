@@ -1,0 +1,65 @@
+#!/bin/sh
+# Removes the relation between two work items, in either direction.
+#
+#   plane-unlink KEY-N KEY-M        example: plane-unlink WEB-27 WEB-26
+#
+# WARNING: this is not an API call. The public REST API has no call that removes a relation,
+# so the script runs Plane's own model code inside the API container. It needs access to
+# docker and no API key, and it makes NO permission check: anyone who can run it can remove
+# a relation in the workspace. It writes no entry in the activity of the work items.
+# The delete is Plane's soft delete, the same as in the web app. No work item is changed.
+#
+# Settings (environment):
+#   PLANE_WORKSPACE        workspace slug (necessary)
+#   PLANE_API_CONTAINER    container name; default: the "api" service of a compose project
+#                          whose image name contains "plane-backend"
+set -eu
+
+[ $# -eq 2 ] || { echo "usage: plane-unlink KEY-N KEY-M" >&2; exit 2; }
+for item in "$1" "$2"; do
+  case "$item" in
+    *[!A-Za-z0-9-]* | -* | *- | *--*) echo "plane-unlink: '$item' is not a work item key" >&2; exit 2 ;;
+    *-*) ;;
+    *) echo "plane-unlink: '$item' is not a work item key" >&2; exit 2 ;;
+  esac
+done
+[ -n "${PLANE_WORKSPACE:-}" ] || { echo "plane-unlink: set PLANE_WORKSPACE" >&2; exit 2; }
+
+container=${PLANE_API_CONTAINER:-}
+if [ -z "$container" ]; then
+  container=$(docker ps --filter "label=com.docker.compose.service=api" --format '{{.Names}} {{.Image}}' |
+    awk '$2 ~ /plane-backend/ { print $1; exit }')
+fi
+[ -n "$container" ] || { echo "plane-unlink: no running Plane API container. Set PLANE_API_CONTAINER." >&2; exit 1; }
+
+docker exec -i -e A="$1" -e B="$2" -e SLUG="$PLANE_WORKSPACE" "$container" python manage.py shell -v 0 <<'PY'
+import os, sys
+from django.db.models import Q
+from plane.db.models import Issue, IssueRelation
+
+slug = os.environ["SLUG"]
+
+def find(key):
+    identifier, _, number = key.rpartition("-")
+    issue = Issue.objects.filter(
+        workspace__slug=slug, project__identifier__iexact=identifier, sequence_id=int(number)
+    ).first()
+    if issue is None:
+        print(f"plane-unlink: {key} does not exist in workspace {slug}", file=sys.stderr)
+        sys.exit(1)
+    return issue
+
+a, b = find(os.environ["A"]), find(os.environ["B"])
+relations = IssueRelation.objects.filter(workspace__slug=slug).filter(
+    Q(issue_id=a.id, related_issue_id=b.id) | Q(issue_id=b.id, related_issue_id=a.id)
+)
+found = [(r.issue_id == a.id, r.relation_type) for r in relations]
+if not found:
+    print(f"plane-unlink: no relation between {os.environ['A']} and {os.environ['B']}", file=sys.stderr)
+    sys.exit(1)
+for r in relations:
+    r.delete()
+for a_first, relation_type in found:
+    first, second = (os.environ["A"], os.environ["B"]) if a_first else (os.environ["B"], os.environ["A"])
+    print(f"removed: {first} {relation_type} {second}")
+PY

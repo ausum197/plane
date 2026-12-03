@@ -1,0 +1,58 @@
+#!/bin/sh
+# Calls the Plane REST API. The key is read at call time and is never printed.
+#
+#   plane-api METHOD PATH [JSON_BODY]
+#
+# PATH that starts with "/" is relative to /api/v1 (example: /users/me/).
+# Any other PATH is relative to the project (example: work-items/?per_page=100).
+#
+# Settings (environment):
+#   PLANE_BASE_URL      default http://localhost
+#   PLANE_WORKSPACE     workspace slug; necessary for a project path
+#   PLANE_PROJECT_ID    project id; necessary for a project path
+#
+# Key, the first that is found:
+#   1. the variable PLANE_API_KEY
+#   2. macOS: Keychain, service "plane-api-key"
+#   3. Linux: the system keyring through secret-tool, attribute service=plane-api-key
+# PLANE_KEY_SERVICE changes the service name.
+set -eu
+
+[ $# -ge 2 ] || { echo "usage: plane-api METHOD PATH [JSON_BODY]" >&2; exit 2; }
+method=$1
+base="${PLANE_BASE_URL:-http://localhost}"
+base="${base%/}/api/v1"
+case "$2" in
+  /*) url="$base$2" ;;
+  *)
+    [ -n "${PLANE_WORKSPACE:-}" ] && [ -n "${PLANE_PROJECT_ID:-}" ] || {
+      echo "plane-api: set PLANE_WORKSPACE and PLANE_PROJECT_ID, or use a path that starts with /" >&2
+      exit 2
+    }
+    url="$base/workspaces/$PLANE_WORKSPACE/projects/$PLANE_PROJECT_ID/$2"
+    ;;
+esac
+
+service="${PLANE_KEY_SERVICE:-plane-api-key}"
+key=${PLANE_API_KEY:-}
+if [ -z "$key" ] && command -v security >/dev/null 2>&1; then
+  key=$(security find-generic-password -a "$USER" -s "$service" -w 2>/dev/null) || key=
+fi
+if [ -z "$key" ] && command -v secret-tool >/dev/null 2>&1; then
+  key=$(secret-tool lookup service "$service" 2>/dev/null) || key=
+fi
+if [ -z "$key" ]; then
+  echo "plane-api: no key. Ask the user to store one:" >&2
+  echo "  macOS: security add-generic-password -a \"\$USER\" -s $service -w" >&2
+  echo "  Linux: secret-tool store --label='Plane API key' service $service" >&2
+  echo "  other: set the variable PLANE_API_KEY for this command only" >&2
+  exit 1
+fi
+
+# The header goes to curl on stdin, so the key is not in the process list.
+if [ $# -ge 3 ]; then
+  printf 'header = "X-API-Key: %s"\n' "$key" |
+    curl -sS -K - -X "$method" -H 'Content-Type: application/json' -d "$3" "$url"
+else
+  printf 'header = "X-API-Key: %s"\n' "$key" | curl -sS -K - -X "$method" "$url"
+fi
