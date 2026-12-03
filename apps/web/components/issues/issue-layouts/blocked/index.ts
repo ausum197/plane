@@ -90,10 +90,12 @@ const fetchBlockedIds = async (
     isOpen.set(issue.id, !group || !CLOSED_STATE_GROUPS.has(group));
   }
   // a blocker that is not in the list (another project, archived, deleted) does not block
-  return issues
+  const blockedIds = issues
     .filter((issue) => isOpen.get(issue.id) && getBlockerIds(issue).some((blockerId) => isOpen.get(blockerId)))
-    .map((issue) => issue.id)
-    .toSorted();
+    .map((issue) => issue.id);
+  // a stable order, so that the same content gives an equal array
+  // oxlint-disable-next-line unicorn/no-array-sort
+  return blockedIds.sort();
 };
 
 /** Ids of the blocked work items of the project in the URL. Empty outside a project. */

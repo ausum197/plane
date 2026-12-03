@@ -116,7 +116,8 @@ export const GraphLayout = observer(function GraphLayout() {
     for (const blockerId of relations?.blocked_by ?? []) addEdge(blockerId, issueId, "blocks");
     for (const blockedId of relations?.blocking ?? []) addEdge(issueId, blockedId, "blocks");
   }
-  const edgeKeys = [...edgeMap.keys()].toSorted().join("|");
+  // oxlint-disable-next-line unicorn/no-array-sort
+  const edgeKeys = [...edgeMap.keys()].sort().join("|");
   // the key describes the full content of edgeMap; a stable array avoids a new layout on each render
   // oxlint-disable-next-line eslint-plugin-react-hooks/exhaustive-deps
   const edges = useMemo(() => [...edgeMap.values()], [edgeKeys]);
