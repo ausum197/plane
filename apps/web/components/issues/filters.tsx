@@ -42,6 +42,7 @@ const LAYOUTS = [
   EIssueLayoutTypes.CALENDAR,
   EIssueLayoutTypes.SPREADSHEET,
   EIssueLayoutTypes.GANTT,
+  EIssueLayoutTypes.GRAPH,
 ];
 
 export const HeaderFilters = observer(function HeaderFilters(props: Props) {

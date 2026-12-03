@@ -60,6 +60,11 @@ export const ISSUE_LAYOUT_MAP: TIssueLayoutMap = {
     i18n_title: "issue.layouts.title.gantt",
     i18n_label: "issue.layouts.gantt",
   },
+  [EIssueLayoutTypes.GRAPH]: {
+    key: EIssueLayoutTypes.GRAPH,
+    i18n_title: "issue.layouts.title.graph",
+    i18n_label: "issue.layouts.graph",
+  },
 };
 
 export const ISSUE_LAYOUTS: {

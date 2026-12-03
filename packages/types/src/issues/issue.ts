@@ -18,6 +18,7 @@ export enum EIssueLayoutTypes {
   CALENDAR = "calendar",
   GANTT = "gantt_chart",
   SPREADSHEET = "spreadsheet",
+  GRAPH = "graph",
 }
 
 export enum EIssueServiceType {
