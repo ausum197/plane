@@ -1,0 +1,10 @@
+# Official Plane web image with the client replaced by the local build
+# (apps/web/build/client), which adds the Graph layout.
+ARG BASE=makeplane/plane-frontend:stable
+FROM ${BASE}
+RUN rm -rf /usr/share/caddy/html
+COPY . /usr/share/caddy/html
+# The official limit is 300 static requests per minute for each client. A page load after a new
+# build reads several hundred files, so two reloads reach the limit and the app gets 429.
+# This instance has one local user: raise the limit so far that it has no effect.
+RUN sed -i 's/events 300$/events 1000000/' /etc/caddy/Caddyfile && grep -q 'events 1000000' /etc/caddy/Caddyfile
